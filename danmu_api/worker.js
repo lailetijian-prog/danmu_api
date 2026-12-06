@@ -462,9 +462,44 @@ async function handleRequest(req, env, deployPlatform, clientIp, lifecycleContex
     || TITLE_MAPPING_PATHS.has(path);
   if (needsTitleMapping) await ensureRemoteTitleMapping();
 
-  // GET /api/v2/search/anime
+  // API-2 搜索列表仅在对外响应层汉化来源标记；内部 Anime、缓存与匹配仍保留原始 source key。
   if (path === "/api/v2/search/anime" && method === "GET") {
-    return searchAnime(url);
+    const response = await searchAnime(url);
+    try {
+      const payload = await response.clone().json();
+      const sourceLabels = {
+        "360": "360影视",
+        tencent: "腾讯",
+        youku: "优酷",
+        bilibili: "哔哩哔哩",
+        migu: "咪咕",
+        iqiyi: "爱奇艺",
+        imgo: "芒果",
+        renren: "人人视频",
+        sohu: "搜狐",
+        leshi: "乐视",
+        xigua: "西瓜",
+        local: "本地弹幕",
+      };
+      if (Array.isArray(payload.animes)) {
+        payload.animes = payload.animes.map(anime => {
+          if (!anime || typeof anime.animeTitle !== "string") return anime;
+          const animeTitle = anime.animeTitle.replace(/\\s+from\\s+([a-z0-9_-]+)\\s*$/i, (matched, sourceKey) => {
+            const label = sourceLabels[sourceKey.toLowerCase()];
+            return label ? ` from 本地·${label}` : matched;
+          });
+          return animeTitle === anime.animeTitle ? anime : { ...anime, animeTitle };
+        });
+      }
+      return new Response(JSON.stringify(payload), {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+    } catch (error) {
+      log("warn", `[system] [search/anime] 来源名称汉化失败: ${error.message}`);
+      return response;
+    }
   }
 
   // GET /api/v2/search/episodes
