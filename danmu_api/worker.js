@@ -462,9 +462,8 @@ async function handleRequest(req, env, deployPlatform, clientIp, lifecycleContex
     || TITLE_MAPPING_PATHS.has(path);
   if (needsTitleMapping) await ensureRemoteTitleMapping();
 
-  // API-2 搜索列表仅在对外响应层汉化来源标记；内部 Anime、缓存与匹配仍保留原始 source key。
-  if (path === "/api/v2/search/anime" && method === "GET") {
-    const response = await searchAnime(url);
+  // API-2 搜索结果来源汉化：SenPlayer 可能调用 anime 或 episodes 两种搜索端点，统一在响应层处理。
+  async function localizeApi2SearchResponse(response) {
     try {
       const payload = await response.clone().json();
       const sourceLabels = {
@@ -484,7 +483,7 @@ async function handleRequest(req, env, deployPlatform, clientIp, lifecycleContex
       if (Array.isArray(payload.animes)) {
         payload.animes = payload.animes.map(anime => {
           if (!anime || typeof anime.animeTitle !== "string") return anime;
-          const animeTitle = anime.animeTitle.replace(/\s+from\s+([a-z0-9_-]+)\s*$/i, (matched, sourceKey) => {
+          const animeTitle = anime.animeTitle.replace(/\\s+from\\s+([a-z0-9_-]+)\\s*$/i, (matched, sourceKey) => {
             const label = sourceLabels[sourceKey.toLowerCase()];
             return label ? ` from 本地·${label}` : matched;
           });
@@ -497,14 +496,18 @@ async function handleRequest(req, env, deployPlatform, clientIp, lifecycleContex
         headers: response.headers,
       });
     } catch (error) {
-      log("warn", `[system] [search/anime] 来源名称汉化失败: ${error.message}`);
+      log("warn", `[system] [search] 来源名称汉化失败: ${error.message}`);
       return response;
     }
   }
 
+  if (path === "/api/v2/search/anime" && method === "GET") {
+    return localizeApi2SearchResponse(await searchAnime(url));
+  }
+
   // GET /api/v2/search/episodes
   if (path === "/api/v2/search/episodes" && method === "GET") {
-    return searchEpisodes(url);
+    return localizeApi2SearchResponse(await searchEpisodes(url));
   }
 
   // GET|POST /、/danmaku 或 /api/v2/fongmi/danmaku
