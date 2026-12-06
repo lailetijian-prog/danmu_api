@@ -484,7 +484,7 @@ async function handleRequest(req, env, deployPlatform, clientIp, lifecycleContex
       if (Array.isArray(payload.animes)) {
         payload.animes = payload.animes.map(anime => {
           if (!anime || typeof anime.animeTitle !== "string") return anime;
-          const animeTitle = anime.animeTitle.replace(/\\s+from\\s+([a-z0-9_-]+)\\s*$/i, (matched, sourceKey) => {
+          const animeTitle = anime.animeTitle.replace(/\s+from\s+([a-z0-9_-]+)\s*$/i, (matched, sourceKey) => {
             const label = sourceLabels[sourceKey.toLowerCase()];
             return label ? ` from 本地·${label}` : matched;
           });
