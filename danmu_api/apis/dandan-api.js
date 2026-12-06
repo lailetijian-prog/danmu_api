@@ -3602,9 +3602,24 @@ async function recoverNumberedMatch(attempt, request, req, recoveryTicket) {
 // 仅用于弹弹 Play v2 搜索列表的展示标题；不改内部 Anime、缓存键或平台路由。
 function localizeEpisodeSourceTitle(title) {
   if (typeof title !== 'string' || !title) return title;
+  const sourceLabels = {
+    '360': '360影视',
+    tencent: '腾讯',
+    youku: '优酷',
+    bilibili: '哔哩哔哩',
+    migu: '咪咕',
+    iqiyi: '爱奇艺',
+    imgo: '芒果',
+    renren: '人人视频',
+    sohu: '搜狐',
+    leshi: '乐视',
+    xigua: '西瓜',
+    local: '本地弹幕',
+  };
   return title.replace(/\s+from\s+([a-z0-9_-]+)\s*$/i, (matched, sourceKey) => {
-    const meta = getSourceMetaByKey(sourceKey.toLowerCase());
-    return meta?.displayName ? ` 来源：${meta.displayName}` : matched;
+    const key = sourceKey.toLowerCase();
+    const label = sourceLabels[key] || getSourceMetaByKey(key)?.displayName;
+    return label ? ` from 本地·${label}` : matched;
   });
 }
 
