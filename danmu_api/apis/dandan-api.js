@@ -3602,7 +3602,7 @@ async function recoverNumberedMatch(attempt, request, req, recoveryTicket) {
 // 仅用于弹弹 Play v2 搜索列表的展示标题；不改内部 Anime、缓存键或平台路由。
 function localizeEpisodeSourceTitle(title) {
   if (typeof title !== 'string' || !title) return title;
-  return title.replace(/\\s+from\\s+([a-z0-9_-]+)\\s*$/i, (matched, sourceKey) => {
+  return title.replace(/\s+from\s+([a-z0-9_-]+)\s*$/i, (matched, sourceKey) => {
     const meta = getSourceMetaByKey(sourceKey.toLowerCase());
     return meta?.displayName ? ` 来源：${meta.displayName}` : matched;
   });
