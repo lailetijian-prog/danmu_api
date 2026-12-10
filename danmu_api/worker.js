@@ -498,7 +498,7 @@ async function handleRequest(req, env, deployPlatform, clientIp, lifecycleContex
 
   function localizeApi2Title(title) {
     if (typeof title !== "string") return title;
-    return title.replace(/\s+from\s+([a-z0-9_-]+)\s*$/i, (matched, sourceKey) => {
+    return title.replace(/\s*from\s+([a-z0-9_-]+)\s*$/i, (matched, sourceKey) => {
       const label = API2_SOURCE_LABELS[sourceKey.toLowerCase()];
       return label ? ` from 本地·${label}` : matched;
     });

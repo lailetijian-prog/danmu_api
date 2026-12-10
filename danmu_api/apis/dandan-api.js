@@ -3633,7 +3633,7 @@ function localizeEpisodeSourceTitle(title) {
     other: '第三方',
     local: '本地弹幕',
   };
-  return title.replace(/\s+from\s+([a-z0-9_-]+)\s*$/i, (matched, sourceKey) => {
+  return title.replace(/\s*from\s+([a-z0-9_-]+)\s*$/i, (matched, sourceKey) => {
     const key = sourceKey.toLowerCase();
     const label = sourceLabels[key] || getSourceMetaByKey(key)?.displayName;
     return label ? ` from 本地·${label}` : matched;
