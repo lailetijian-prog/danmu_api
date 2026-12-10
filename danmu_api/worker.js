@@ -462,52 +462,83 @@ async function handleRequest(req, env, deployPlatform, clientIp, lifecycleContex
     || TITLE_MAPPING_PATHS.has(path);
   if (needsTitleMapping) await ensureRemoteTitleMapping();
 
-  // API-2 搜索结果来源汉化：SenPlayer 可能调用 anime 或 episodes 两种搜索端点，统一在响应层处理。
-  async function localizeApi2SearchResponse(response) {
+  // API-2 来源汉化：搜索（anime/episodes）、匹配、详情三个接口统一在响应层处理，
+  // 把标题末尾的 " from <源key>" 改写为 " from 本地·<中文名>"，播放器直连本接口即可看到中文来源。
+  const API2_SOURCE_LABELS = {
+    "360": "360影视",
+    "360kan": "360影视",
+    kan360: "360影视",
+    vod: "VOD",
+    tmdb: "TMDB",
+    douban: "豆瓣",
+    tencent: "腾讯",
+    youku: "优酷",
+    bilibili: "哔哩哔哩",
+    migu: "咪咕",
+    iqiyi: "爱奇艺",
+    imgo: "芒果",
+    mango: "芒果",
+    renren: "人人视频",
+    sohu: "搜狐",
+    leshi: "乐视",
+    xigua: "西瓜",
+    hanjutv: "韩剧TV",
+    bahamut: "巴哈姆特",
+    dandan: "弹弹play",
+    custom: "自定义",
+    maiduidui: "埋堆堆",
+    aiyifan: "爱壹帆",
+    hongguo: "红果",
+    animeko: "Animeko",
+    lanerc: "Lanerc",
+    "5dm": "5DM",
+    other: "第三方",
+    local: "本地弹幕",
+  };
+
+  function localizeApi2Title(title) {
+    if (typeof title !== "string") return title;
+    return title.replace(/\s+from\s+([a-z0-9_-]+)\s*$/i, (matched, sourceKey) => {
+      const label = API2_SOURCE_LABELS[sourceKey.toLowerCase()];
+      return label ? ` from 本地·${label}` : matched;
+    });
+  }
+
+  async function localizeApi2Response(response) {
     try {
       const payload = await response.clone().json();
-      const sourceLabels = {
-        "360": "360影视",
-        tencent: "腾讯",
-        youku: "优酷",
-        bilibili: "哔哩哔哩",
-        migu: "咪咕",
-        iqiyi: "爱奇艺",
-        imgo: "芒果",
-        renren: "人人视频",
-        sohu: "搜狐",
-        leshi: "乐视",
-        xigua: "西瓜",
-        local: "本地弹幕",
+      let changed = false;
+      const fixAnime = (anime) => {
+        if (!anime || typeof anime.animeTitle !== "string") return anime;
+        const animeTitle = localizeApi2Title(anime.animeTitle);
+        if (animeTitle === anime.animeTitle) return anime;
+        changed = true;
+        return { ...anime, animeTitle };
       };
-      if (Array.isArray(payload.animes)) {
-        payload.animes = payload.animes.map(anime => {
-          if (!anime || typeof anime.animeTitle !== "string") return anime;
-          const animeTitle = anime.animeTitle.replace(/\s+from\s+([a-z0-9_-]+)\s*$/i, (matched, sourceKey) => {
-            const label = sourceLabels[sourceKey.toLowerCase()];
-            return label ? ` from 本地·${label}` : matched;
-          });
-          return animeTitle === anime.animeTitle ? anime : { ...anime, animeTitle };
-        });
+      if (Array.isArray(payload.animes)) payload.animes = payload.animes.map(fixAnime);
+      if (Array.isArray(payload.matches)) payload.matches = payload.matches.map(fixAnime);
+      if (payload.bangumi && typeof payload.bangumi === "object") {
+        payload.bangumi = fixAnime(payload.bangumi);
       }
+      if (!changed) return response;
       return new Response(JSON.stringify(payload), {
         status: response.status,
         statusText: response.statusText,
         headers: response.headers,
       });
     } catch (error) {
-      log("warn", `[system] [search] 来源名称汉化失败: ${error.message}`);
+      log("warn", `[system] [api2] 来源名称汉化失败: ${error.message}`);
       return response;
     }
   }
 
   if (path === "/api/v2/search/anime" && method === "GET") {
-    return localizeApi2SearchResponse(await searchAnime(url));
+    return localizeApi2Response(await searchAnime(url));
   }
 
   // GET /api/v2/search/episodes
   if (path === "/api/v2/search/episodes" && method === "GET") {
-    return localizeApi2SearchResponse(await searchEpisodes(url));
+    return localizeApi2Response(await searchEpisodes(url));
   }
 
   // GET|POST /、/danmaku 或 /api/v2/fongmi/danmaku
@@ -517,7 +548,7 @@ async function handleRequest(req, env, deployPlatform, clientIp, lifecycleContex
 
   // GET /api/v2/match
   if (path === "/api/v2/match" && method === "POST") {
-    return matchAnime(url, req, clientIp);
+    return localizeApi2Response(await matchAnime(url, req, clientIp));
   }
   // POST /api/v2/favorite/add - 收藏剧集（永久缓存）
   if ((path === "/api/v2/favorite/add" || path === "/api/favorite/add") && method === "POST") {
@@ -547,7 +578,7 @@ async function handleRequest(req, env, deployPlatform, clientIp, lifecycleContex
 
   // GET /api/v2/bangumi/:animeId
   if (path.startsWith("/api/v2/bangumi/") && method === "GET") {
-    return getBangumi(path);
+    return localizeApi2Response(await getBangumi(path));
   }
 
   // GET /api/v2/comment/:commentId or /api/v2/comment?url=xxx or /api/v2/extcomment?url=xxx
